@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Волна: угадай оценку</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; min-height: 100%; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: linear-gradient(160deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+    color: #fff; display: flex; flex-direction: column; align-items: center;
+    gap: 14px; padding: 18px 16px; user-select: none;
+  }
+  h1 { font-size: clamp(15px, 3vmin, 22px); font-weight: 600; opacity: .9; text-align: center; }
+  .sub { font-size: 12px; opacity: .55; margin-top: -10px; text-align: center; max-width: 560px; }
+  .panel { width: min(600px, 96vw); background: rgba(0,0,0,.25); border-radius: 14px; padding: 16px 18px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  select, button, textarea {
+    font-family: inherit; font-size: 14px; border-radius: 10px; border: none;
+  }
+  select { padding: 8px 12px; background: #22335c; color: #fff; cursor: pointer; }
+  textarea { width: 100%; background: #22335c; color: #fff; padding: 10px; resize: vertical; min-height: 54px; }
+  button { cursor: pointer; padding: 9px 20px; font-weight: 700; background: #3d5a99; color: #fff; transition: transform .1s; }
+  button:hover { transform: scale(1.03); }
+  button:disabled { opacity: .45; cursor: default; transform: none; }
+  button.primary { background: #e94560; border-radius: 999px; box-shadow: 0 4px 15px rgba(233,69,96,.4); letter-spacing: .5px; }
+  #card {
+    font-size: clamp(16px, 3vmin, 21px); font-weight: 700; text-align: center; line-height: 1.35;
+    background: rgba(255,212,96,.12); border: 1px dashed rgba(255,212,96,.5); color: #ffd460;
+    border-radius: 12px; padding: 14px 16px; margin-bottom: 12px;
+  }
+  #stage-msg { font-size: 15px; text-align: center; opacity: .85; line-height: 1.4; }
+  input[type=range] { width: 100%; accent-color: #e94560; cursor: pointer; margin: 6px 0; }
+  .bigval { font-size: 30px; font-weight: 800; text-align: center; }
+  .zones { display: flex; justify-content: space-between; font-size: 11px; opacity: .55; }
+  #status { font-size: 13px; min-height: 1.2em; opacity: .8; text-align: center; margin-top: 6px; }
+  /* шкала вскрытия */
+  .scale-wrap { position: relative; margin: 34px 4px 8px; }
+  .scale-bar {
+    height: 14px; border-radius: 7px;
+    background: linear-gradient(90deg, #6bcb77, #b8de6f, #ffd460, #f07b3f, #e94560);
+  }
+  .marker { position: absolute; transform: translateX(-50%); text-align: center; }
+  .marker .dot { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid #16213e; margin: 0 auto; }
+  .marker .lbl { font-size: 10px; opacity: .8; white-space: nowrap; }
+  .marker.truth { top: -30px; font-size: 20px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
+  #reveal-list { margin-top: 14px; font-size: 13px; }
+  .rev-row { display: grid; grid-template-columns: 90px 1fr 60px; gap: 8px; align-items: center; margin: 4px 0; }
+  .rev-row .nm { text-align: right; opacity: .85; }
+  .rev-row .df { font-weight: 700; }
+  #winner { text-align: center; font-size: 17px; font-weight: 800; color: #ffd460; margin-top: 10px; }
+  details { width: min(600px, 96vw); opacity: .9; }
+  summary { cursor: pointer; font-size: 13px; opacity: .6; padding: 4px; }
+  details .panel { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+  .hint { font-size: 11.5px; opacity: .5; line-height: 1.4; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>🌊 Волна: одна проблема — одна шкала</h1>
+  <div class="sub">Автор тайно ставит оценку «насколько это боль». Остальные угадывают, куда он её поставил. Большой разрыв = повод поговорить.</div>
+
+  <div class="row">
+    <span style="font-size:13px;opacity:.7">Ты:</span>
+    <select id="who"><option value="" disabled selected>— выбери себя —</option></select>
+  </div>
+
+  <div class="panel" id="stage">
+    <div id="card" class="hidden"></div>
+    <div id="stage-msg">Подключаюсь…</div>
+
+    <div id="rate-block" class="hidden">
+      <div class="bigval" id="rate-val">5.0</div>
+      <input type="range" id="rate-slider" min="0" max="10" step="0.1" value="5">
+      <div class="zones"><span>0 — ерунда, само рассосётся</span><span>10 — пожар, чинить сейчас</span></div>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="primary" id="rate-send">ЗАФИКСИРОВАТЬ ТАЙНО</button>
+      </div>
+    </div>
+
+    <div id="guess-block" class="hidden">
+      <div class="bigval" id="guess-val">5.0</div>
+      <input type="range" id="guess-slider" min="0" max="10" step="0.1" value="5">
+      <div class="zones"><span>0 — ерунда</span><span>10 — пожар</span></div>
+      <div class="row" style="justify-content:center;margin-top:10px">
+        <button class="primary" id="guess-send">МОЯ ДОГАДКА</button>
+      </div>
+    </div>
+
+    <div id="reveal-block" class="hidden">
+      <div class="scale-wrap">
+        <div class="scale-bar"></div>
+        <div id="markers"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;opacity:.55"><span>0</span><span>5</span><span>10</span></div>
+      <div id="winner"></div>
+      <div id="reveal-list"></div>
+    </div>
+
+    <div id="status">&nbsp;</div>
+  </div>
+
+  <details id="host">
+    <summary>⚙️ Панель ведущего</summary>
+    <div class="panel">
+      <textarea id="host-card" placeholder="Текст проблемы, например: нашли проблему в экселе, но разница между шаблонами — 25 версий"></textarea>
+      <div class="row">
+        <span style="font-size:13px;opacity:.7">Автор оценки:</span>
+        <select id="host-author"></select>
+        <button id="host-roll">🎲 ролл</button>
+      </div>
+      <div class="row">
+        <button class="primary" id="host-start">НАЧАТЬ РАУНД</button>
+        <button id="host-reveal">ВСКРЫТЬ</button>
+        <button id="host-clear" style="background:#5a2a3a">сбросить игру</button>
+      </div>
+      <div class="hint">Порядок: вписал проблему → выбрал/заролил автора (лучше — того, кто её поднял, или наоборот того, кто «не в контексте») → «Начать раунд». Когда догадки собраны — «Вскрыть». Оценки и догадки можно менять до вскрытия.</div>
+    </div>
+  </details>
+
+<script>
+(function () {
+  var API = "https://kvdb.io/38gLMSJCiQskRfGpRtW96K";
+  var NAMES = ["Андрей","Арсений","Арс","Саша","Слава","Паша","София","Юля","Каролина","Настя","Ян","Ариана"];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var who = $("who"), stageMsg = $("stage-msg"), cardEl = $("card"), statusEl = $("status");
+  var rateBlock = $("rate-block"), guessBlock = $("guess-block"), revealBlock = $("reveal-block");
+
+  NAMES.forEach(function (n) {
+    [who, $("host-author")].forEach(function (sel) {
+      var o = document.createElement("option");
+      o.value = o.textContent = n;
+      sel.appendChild(o);
+    });
+  });
+
+  // запоминаем, кто я, между перезагрузками
+  try {
+    var saved = localStorage.getItem("wave_me");
+    if (saved && NAMES.indexOf(saved) >= 0) who.value = saved;
+    who.addEventListener("change", function () { localStorage.setItem("wave_me", who.value); });
+  } catch (e) {}
+
+  ["rate", "guess"].forEach(function (p) {
+    $(p + "-slider").addEventListener("input", function () {
+      $(p + "-val").textContent = (+this.value).toFixed(1);
+    });
+  });
+
+  function put(key, val) {
+    return fetch(API + "/" + encodeURIComponent(key), { method: "PUT", body: val })
+      .then(function (r) { if (!r.ok) throw new Error("put " + r.status); });
+  }
+  function getJSON(key) {
+    return fetch(API + "/" + encodeURIComponent(key)).then(function (r) {
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error("get " + r.status);
+      return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { return t; } });
+    });
+  }
+  function listValues(prefix) {
+    return fetch(API + "/?values&format=json&prefix=" + encodeURIComponent(prefix))
+      .then(function (r) { return r.ok ? r.json() : []; });
+  }
+
+  var round = null;       // {n, card, author, phase}
+  var guesses = {};       // имя -> число
+  var secret = null;
+  var mySent = { rateFor: -1, guessFor: -1 };
+
+  function render() {
+    var me = who.value;
+    [rateBlock, guessBlock, revealBlock, cardEl].forEach(function (el) { el.classList.add("hidden"); });
+
+    if (!round || !round.phase || round.phase === "idle") {
+      stageMsg.textContent = "Раунд ещё не запущен. Ведущий, панель внизу 👇";
+      return;
+    }
+    cardEl.classList.remove("hidden");
+    cardEl.textContent = "«" + round.card + "»";
+
+    var guessNames = Object.keys(guesses);
+
+    if (round.phase === "rating") {
+      if (me === round.author) {
+        stageMsg.textContent = "Ты — автор. Поставь оценку тайно 🤫";
+        rateBlock.classList.remove("hidden");
+      } else {
+        stageMsg.textContent = "✍️ " + round.author + " ставит тайную оценку…";
+      }
+    } else if (round.phase === "guessing") {
+      if (me === round.author) {
+        stageMsg.textContent = "Твоя оценка спрятана. Команда угадывает: " + guessNames.length + " из " + (NAMES.length - 1);
+      } else {
+        stageMsg.textContent = "Куда " + round.author + " поставил(а) эту проблему? Догадок: " + guessNames.length;
+        guessBlock.classList.remove("hidden");
+        $("guess-send").textContent = mySent.guessFor === round.n ? "ИЗМЕНИТЬ ДОГАДКУ" : "МОЯ ДОГАДКА";
+      }
+    } else if (round.phase === "reveal") {
+      stageMsg.textContent = "Вскрываемся!";
+      revealBlock.classList.remove("hidden");
+      renderReveal();
+    }
+  }
+
+  function renderReveal() {
+    if (secret === null) return;
+    var mk = "";
+    mk += "<div class='marker truth' style='left:" + (secret * 10) + "%'>⭐<div class='lbl'>" + round.author + ": " + secret.toFixed(1) + "</div></div>";
+    Object.keys(guesses).forEach(function (n) {
+      mk += "<div class='marker' style='top:18px;left:" + (guesses[n] * 10) + "%'><div class='dot'></div><div class='lbl'>" + n + "</div></div>";
+    });
+    $("markers").innerHTML = mk;
+
+    var rows = Object.keys(guesses).map(function (n) {
+      return { name: n, v: guesses[n], d: Math.abs(guesses[n] - secret) };
+    }).sort(function (a, b) { return a.d - b.d; });
+
+    if (rows.length) {
+      var best = rows[0];
+      $("winner").textContent = "🏆 Ближе всех: " + best.name + " (разница " + best.d.toFixed(1) + ")";
+      var avg = rows.reduce(function (s, r) { return s + r.v; }, 0) / rows.length;
+      var gap = Math.abs(avg - secret);
+      $("winner").textContent += gap >= 2.5 ? " · разрыв с командой " + gap.toFixed(1) + " — есть о чём поговорить 🔥" : "";
+      $("reveal-list").innerHTML = rows.map(function (r) {
+        var c = r.d < 1 ? "#6bcb77" : r.d < 2.5 ? "#ffd460" : "#e94560";
+        return "<div class='rev-row'><div class='nm'>" + r.name + "</div><div>поставил(а) " + r.v.toFixed(1) +
+          "</div><div class='df' style='color:" + c + "'>±" + r.d.toFixed(1) + "</div></div>";
+      }).join("");
+    } else {
+      $("winner").textContent = "Догадок не было 🤷";
+      $("reveal-list").innerHTML = "";
+    }
+  }
+
+  // ---- действия игроков ----
+  $("rate-send").addEventListener("click", function () {
+    if (!round) return;
+    var btn = this;
+    btn.disabled = true;
+    statusEl.textContent = "Прячу оценку…";
+    put("wave_secret_" + round.n, (+$("rate-slider").value).toFixed(1))
+      .then(function () {
+        var next = { n: round.n, card: round.card, author: round.author, phase: "guessing" };
+        return put("wave_round", JSON.stringify(next));
+      })
+      .then(function () { mySent.rateFor = round.n; statusEl.textContent = "✅ Спрятано. Команда угадывает."; poll(); })
+      .catch(function () { statusEl.textContent = "❌ Нет связи с базой, попробуй ещё раз"; })
+      .finally(function () { btn.disabled = false; });
+  });
+
+  $("guess-send").addEventListener("click", function () {
+    var me = who.value;
+    if (!me) { statusEl.textContent = "⚠️ Сначала выбери себя в списке сверху"; return; }
+    if (!round) return;
+    var btn = this;
+    btn.disabled = true;
+    put("wave_guess_" + round.n + "_" + me, (+$("guess-slider").value).toFixed(1))
+      .then(function () { mySent.guessFor = round.n; statusEl.textContent = "✅ Догадка записана (до вскрытия можно менять)"; poll(); })
+      .catch(function () { statusEl.textContent = "❌ Нет связи с базой, попробуй ещё раз"; })
+      .finally(function () { btn.disabled = false; });
+  });
+
+  // ---- панель ведущего ----
+  $("host-roll").addEventListener("click", function () {
+    $("host-author").value = NAMES[Math.floor(Math.random() * NAMES.length)];
+  });
+
+  $("host-start").addEventListener("click", function () {
+    var card = $("host-card").value.trim();
+    var author = $("host-author").value;
+    if (!card) { statusEl.textContent = "⚠️ Впиши текст проблемы в панели ведущего"; return; }
+    if (!author) { statusEl.textContent = "⚠️ Выбери автора"; return; }
+    var n = (round && round.n ? round.n : 0) + 1;
+    put("wave_round", JSON.stringify({ n: n, card: card, author: author, phase: "rating" }))
+      .then(function () { statusEl.textContent = "🚀 Раунд " + n + " запущен"; poll(); })
+      .catch(function () { statusEl.textContent = "❌ Нет связи с базой"; });
+  });
+
+  $("host-reveal").addEventListener("click", function () {
+    if (!round || round.phase !== "guessing") { statusEl.textContent = "⚠️ Вскрывать пока нечего"; return; }
+    put("wave_round", JSON.stringify({ n: round.n, card: round.card, author: round.author, phase: "reveal" }))
+      .then(poll);
+  });
+
+  $("host-clear").addEventListener("click", function () {
+    if (!confirm("Сбросить игру и стереть все раунды?")) return;
+    fetch(API + "/?format=json&prefix=wave_")
+      .then(function (r) { return r.json(); })
+      .then(function (keys) {
+        return Promise.all((keys || []).map(function (k) {
+          return fetch(API + "/" + k, { method: "DELETE" });
+        }));
+      })
+      .then(function () { round = null; guesses = {}; secret = null; render(); });
+  });
+
+  // ---- опрос базы ----
+  var polling = false;
+  function poll() {
+    if (polling) return;
+    polling = true;
+    getJSON("wave_round")
+      .then(function (r) {
+        round = (r && typeof r === "object") ? r : null;
+        if (!round) { guesses = {}; secret = null; return; }
+        var jobs = [
+          listValues("wave_guess_" + round.n + "_").then(function (data) {
+            var g = {};
+            (data || []).forEach(function (pair) {
+              var k = decodeURIComponent(pair[0] || ""), v = parseFloat(pair[1]);
+              var name = k.split("_").slice(3).join("_");
+              if (name && !isNaN(v)) g[name] = v;
+            });
+            guesses = g;
+          })
+        ];
+        if (round.phase === "reveal") {
+          jobs.push(getJSON("wave_secret_" + round.n).then(function (s) {
+            secret = s === null ? null : parseFloat(s);
+          }));
+        } else { secret = null; }
+        return Promise.all(jobs);
+      })
+      .then(render)
+      .catch(function () { stageMsg.textContent = "❌ Нет связи с базой — проверь интернет или скажи ведущему"; })
+      .finally(function () { polling = false; });
+  }
+
+  who.addEventListener("change", render);
+  poll();
+  setInterval(poll, 2500);
+})();
+</script>
+</body>
+</html>
