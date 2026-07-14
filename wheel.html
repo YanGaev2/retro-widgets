@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Колесо «Кто говорит»</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: linear-gradient(160deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; color: #fff; user-select: none;
+  }
+  h1 { font-size: clamp(14px, 3vmin, 22px); font-weight: 600; letter-spacing: .5px; opacity: .9; }
+  #stage { position: relative; }
+  #pointer {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0; z-index: 5;
+    border-left: 14px solid transparent; border-right: 14px solid transparent;
+    border-top: 24px solid #e94560;
+    filter: drop-shadow(0 2px 3px rgba(0,0,0,.5));
+  }
+  canvas { display: block; border-radius: 50%; box-shadow: 0 0 40px rgba(233,69,96,.25), 0 8px 30px rgba(0,0,0,.5); }
+  #spin {
+    font-family: inherit; font-size: clamp(14px, 2.5vmin, 18px); font-weight: 700;
+    padding: 10px 34px; border: none; border-radius: 999px; cursor: pointer;
+    background: #e94560; color: #fff; letter-spacing: 1px;
+    box-shadow: 0 4px 15px rgba(233,69,96,.45);
+    transition: transform .1s, box-shadow .2s;
+  }
+  #spin:hover { transform: scale(1.05); box-shadow: 0 6px 22px rgba(233,69,96,.65); }
+  #spin:active { transform: scale(.96); }
+  #spin:disabled { opacity: .5; cursor: default; transform: none; }
+  #winner {
+    min-height: 1.4em; font-size: clamp(16px, 4vmin, 28px); font-weight: 800;
+    color: #ffd460; text-shadow: 0 2px 10px rgba(0,0,0,.6);
+  }
+  label { font-size: 12px; opacity: .65; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .confetti { position: fixed; top: -10px; z-index: 10; pointer-events: none; }
+</style>
+</head>
+<body>
+  <h1>🎡 Кто комментирует стикер?</h1>
+  <div id="stage">
+    <div id="pointer"></div>
+    <canvas id="wheel"></canvas>
+  </div>
+  <div id="winner">&nbsp;</div>
+  <button id="spin">КРУТИТЬ</button>
+  <label><input type="checkbox" id="removeWinner" checked> убирать выпавшего с колеса</label>
+
+<script>
+(function () {
+  var ALL = ["Андрей","Арсений","Арс","Саша","Слава","Паша","София","Юля","Каролина","Настя","Ян","Ариана"];
+  var COLORS = ["#e94560","#ffd460","#3ec1d3","#f07b3f","#a685e2","#6bcB77","#ff6b8b","#4d96ff","#ffc75f","#00c2a8","#c780fa","#f9f871"];
+  var names = ALL.slice();
+
+  var canvas = document.getElementById("wheel");
+  var ctx = canvas.getContext("2d");
+  var spinBtn = document.getElementById("spin");
+  var winnerEl = document.getElementById("winner");
+  var removeCb = document.getElementById("removeWinner");
+
+  var angle = 0;          // текущий угол колеса, рад
+  var spinning = false;
+  var size = 0;
+
+  function resize() {
+    size = Math.max(180, Math.min(window.innerWidth - 40, window.innerHeight - 150));
+    var dpr = window.devicePixelRatio || 1;
+    canvas.width = size * dpr; canvas.height = size * dpr;
+    canvas.style.width = size + "px"; canvas.style.height = size + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+
+  function draw() {
+    var n = names.length, r = size / 2;
+    ctx.clearRect(0, 0, size, size);
+    if (!n) return;
+    var seg = 2 * Math.PI / n;
+    for (var i = 0; i < n; i++) {
+      var a0 = angle + i * seg, a1 = a0 + seg;
+      ctx.beginPath();
+      ctx.moveTo(r, r);
+      ctx.arc(r, r, r - 4, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = COLORS[ALL.indexOf(names[i]) % COLORS.length];
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.25)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // подпись
+      ctx.save();
+      ctx.translate(r, r);
+      ctx.rotate(a0 + seg / 2);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#1a1a2e";
+      ctx.font = "700 " + Math.max(11, size / 22) + "px 'Segoe UI', sans-serif";
+      ctx.fillText(names[i], r - 16, 6);
+      ctx.restore();
+    }
+    // втулка
+    ctx.beginPath();
+    ctx.arc(r, r, size / 14, 0, 2 * Math.PI);
+    ctx.fillStyle = "#16213e";
+    ctx.fill();
+    ctx.strokeStyle = "#e94560";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+
+  // короткий "тик" через WebAudio — работает, т.к. запускается после клика
+  var audioCtx = null;
+  function tick() {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.frequency.value = 900; g.gain.value = 0.06;
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + 0.02);
+    } catch (e) { /* звук не критичен */ }
+  }
+
+  function indexAtPointer() {
+    // указатель сверху = угол -90° в системе canvas
+    var n = names.length, seg = 2 * Math.PI / n;
+    var a = (-Math.PI / 2 - angle) % (2 * Math.PI);
+    if (a < 0) a += 2 * Math.PI;
+    return Math.floor(a / seg) % n;
+  }
+
+  function spin() {
+    if (spinning || !names.length) return;
+    spinning = true;
+    spinBtn.disabled = true;
+    winnerEl.innerHTML = "&nbsp;";
+
+    var duration = 4200 + Math.random() * 1200;
+    var target = angle + (5 + Math.random() * 3) * 2 * Math.PI + Math.random() * 2 * Math.PI;
+    var start = angle, t0 = performance.now(), lastIdx = indexAtPointer();
+
+    function frame(now) {
+      var t = Math.min(1, (now - t0) / duration);
+      var ease = 1 - Math.pow(1 - t, 3); // easeOutCubic
+      angle = start + (target - start) * ease;
+      draw();
+      var idx = indexAtPointer();
+      if (idx !== lastIdx) { tick(); lastIdx = idx; }
+      if (t < 1) { requestAnimationFrame(frame); } else { finish(); }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function finish() {
+    spinning = false;
+    spinBtn.disabled = false;
+    var name = names[indexAtPointer()];
+    winnerEl.textContent = "🎤 " + name + "!";
+    confetti();
+    if (removeCb.checked) {
+      setTimeout(function () {
+        names.splice(names.indexOf(name), 1);
+        if (!names.length) {
+          names = ALL.slice();
+          winnerEl.textContent = "🔄 Все выступили! Колесо заряжено заново";
+        }
+        draw();
+      }, 1500);
+    }
+  }
+
+  function confetti() {
+    var EMOJI = ["🎉","✨","🎊","⭐","💥"];
+    for (var i = 0; i < 26; i++) {
+      var s = document.createElement("div");
+      s.className = "confetti";
+      s.textContent = EMOJI[Math.floor(Math.random() * EMOJI.length)];
+      s.style.left = Math.random() * 100 + "vw";
+      s.style.fontSize = 14 + Math.random() * 18 + "px";
+      document.body.appendChild(s);
+      var fall = s.animate(
+        [{ transform: "translateY(0) rotate(0deg)", opacity: 1 },
+         { transform: "translateY(105vh) rotate(" + (Math.random() * 720 - 360) + "deg)", opacity: .7 }],
+        { duration: 1800 + Math.random() * 1600, easing: "ease-in" }
+      );
+      fall.onfinish = (function (el) { return function () { el.remove(); }; })(s);
+    }
+  }
+
+  spinBtn.addEventListener("click", spin);
+  window.addEventListener("resize", resize);
+  resize();
+})();
+</script>
+</body>
+</html>
